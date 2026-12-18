@@ -156,6 +156,7 @@
       display: flex;
       align-items: center;
       justify-content: center;
+      transition: width 0.25s ease;
     }
     .stacked-seg-admin {
       background: var(--verde-medio);
@@ -165,6 +166,7 @@
       display: flex;
       align-items: center;
       justify-content: center;
+      transition: width 0.25s ease;
     }
     .insight-line {
       margin-top: 8px;
@@ -289,7 +291,7 @@
   <header>
     <div>
       <h1>Plano de Metas — DOP (DIR. OPE) 2026</h1>
-      <p>Parque Tecnológico de Sorocaba · Edição local automática (salva no navegador)</p>
+      <p>Parque Tecnológico de Sorocaba · Gráficos dinâmicos e edição automática no navegador</p>
     </div>
     <div class="header-actions">
       <button class="btn" onclick="abrirModal()">+ Nova Meta</button>
@@ -302,19 +304,19 @@
   <div class="container">
     <div class="kpi-grid">
       <div class="kpi-card">
-        <div class="kpi-label">Orçamento Geral (DOP)</div>
-        <div class="kpi-value" id="kpiTotal">R$ 11.764.000</div>
-        <div class="kpi-sub" id="kpiTotalSub">23 metas cadastradas</div>
+        <div class="kpi-label">Soma das Metas (DOP)</div>
+        <div class="kpi-value" id="kpiTotal">R$ 0</div>
+        <div class="kpi-sub" id="kpiTotalSub">0 metas cadastradas</div>
       </div>
       <div class="kpi-card azul">
         <div class="kpi-label">Emendas + Contrapartida</div>
-        <div class="kpi-value" id="kpiEmendas">R$ 8.302.000</div>
-        <div class="kpi-sub" id="kpiEmendasPct">70,6% do total oficial</div>
+        <div class="kpi-value" id="kpiEmendas">R$ 0</div>
+        <div class="kpi-sub" id="kpiEmendasPct">0% do total</div>
       </div>
       <div class="kpi-card">
         <div class="kpi-label">Administração</div>
-        <div class="kpi-value" id="kpiAdmin">R$ 3.462.000</div>
-        <div class="kpi-sub" id="kpiAdminPct">29,4% do total oficial</div>
+        <div class="kpi-value" id="kpiAdmin">R$ 0</div>
+        <div class="kpi-sub" id="kpiAdminPct">0% do total</div>
       </div>
       <div class="kpi-card laranja">
         <div class="kpi-label">Status Atual</div>
@@ -327,21 +329,19 @@
       <div class="card">
         <h2>
           <span>Composição do Orçamento DOP (R$)</span>
-          <span style="font-size:0.78rem;font-weight:500;color:#52606d;" id="totalFontesLabel">Total: R$ 11.764.000</span>
+          <span style="font-size:0.78rem;font-weight:500;color:#52606d;" id="totalFontesLabel">Total: R$ 0</span>
         </h2>
         <div class="chart-box"><canvas id="chartFontes"></canvas></div>
         <div class="weight-box">
           <div class="weight-labels">
             <span>Peso Relativo por Fonte</span>
-            <span id="ratioFontesLabel">Emendas = 2,4x Administração</span>
+            <span id="ratioFontesLabel">—</span>
           </div>
           <div class="stacked-bar">
-            <div class="stacked-seg-emendas" id="barEmendas" style="width:70.6%">70,6%</div>
-            <div class="stacked-seg-admin" id="barAdmin" style="width:29.4%">29,4%</div>
+            <div class="stacked-seg-emendas" id="barEmendas" style="width:50%">50%</div>
+            <div class="stacked-seg-admin" id="barAdmin" style="width:50%">50%</div>
           </div>
-          <div class="insight-line">
-            <strong>Leitura executiva:</strong> R$ 8.302.000 dependem de repasses/convênios/contrapartidas; R$ 3.462.000 correspondem à parcela administrativa.
-          </div>
+          <div class="insight-line" id="insightFontes"></div>
         </div>
       </div>
 
@@ -380,7 +380,7 @@
               <th>Meta</th>
               <th>Local / Escopo</th>
               <th class="text-right">Valor (R$)</th>
-              <th>Status Atual (20/10/26)</th>
+              <th>Status Atual</th>
               <th>Responsável</th>
               <th class="no-print">Ações</th>
             </tr>
@@ -391,7 +391,7 @@
     </div>
 
     <p class="footer-note">
-      Todos os 23 registros da aba DIR. OPE (DOP) estão incluídos. Prioridades estão classificadas em Alta, Média e Baixa.
+      Os gráficos de composição e status são recalculados automaticamente a cada adição, edição ou exclusão de meta.
     </p>
   </div>
 
@@ -411,8 +411,11 @@
             </select>
           </div>
           <div class="form-group">
-            <label>Responsável</label>
-            <input type="text" id="fResp" placeholder="Ex: DOP / DA" />
+            <label>Fonte de Recurso</label>
+            <select id="fFonte">
+              <option value="admin">Administração</option>
+              <option value="emendas">Emendas + Contrapartida</option>
+            </select>
           </div>
           <div class="form-group full">
             <label>Meta *</label>
@@ -427,6 +430,10 @@
             <input type="number" id="fValor" min="0" step="1" />
           </div>
           <div class="form-group">
+            <label>Responsável</label>
+            <input type="text" id="fResp" placeholder="Ex: DOP" />
+          </div>
+          <div class="form-group full">
             <label>Categoria de Status</label>
             <select id="fStatusCat">
               <option value="Concluída">Concluída</option>
@@ -455,33 +462,48 @@
   <script>
     Chart.register(ChartDataLabels);
 
-    const STORAGE_KEY = 'pts_dop_metas_2026_v5';
-    const FONTES_OFICIAIS = { emendas: 8302000, admin: 3462000 };
+    const STORAGE_KEY = 'pts_dop_metas_2026_v6';
 
     const DADOS_PADRAO = [
-      { pri: "Alta",  meta: "AREA DE CONVIVENCIA EXTERNA (***)", onde: "Conclusão da area de convivencia", valor: 472000, obs: "Em execução", statusCat: "Concluída", statusTxt: "Concluida", resp: "DOP" },
-      { pri: "Alta",  meta: "CAR PORTER", onde: "Completar o CarPorter existente", valor: 150000, obs: "Execução", statusCat: "Concluída", statusTxt: "Concluida", resp: "DOP" },
-      { pri: "Alta",  meta: "CONTROL. ENERGIA PREDIO/SALAS", onde: "Acerto Software", valor: 0, obs: "Validar Sistema", statusCat: "Concluída", statusTxt: "Concluida", resp: "DOP" },
-      { pri: "Alta",  meta: "PESSOA PARA MANUTENÇÃO GERAL", onde: "Contratar responsavel Manut. Geral", valor: 80000, obs: "Cotar Facilities", statusCat: "Aguardando Receita / Recurso", statusTxt: "Aguardando receita para iniciar a conclução", resp: "DOP" },
-      { pri: "Alta",  meta: "COBRANÇA ALUGUEL SALA (NOVO R$)", onde: "Salas Internas", valor: 0, obs: "Inicio Cobrança", statusCat: "Concluída", statusTxt: "Tudo concluido (28.07.26)", resp: "DOP / DA" },
-      { pri: "Alta",  meta: "CONTROLE MENSAL PORTARIA", onde: "Portaria Entradas e saidas", valor: 0, obs: "Em processo TI", statusCat: "Concluída", statusTxt: "Concluida", resp: "DOP / DT" },
-      { pri: "Alta",  meta: "CONTRATO AR CONDICIONADOS", onde: "Contrato Geral", valor: 50000, obs: "Orçar", statusCat: "Aguardando Receita / Recurso", statusTxt: "Aguardando receita para iniciar a conclução", resp: "DOP / DA" },
-      { pri: "Alta",  meta: "REFORMA DOS REFEITORIOS", onde: "Reformar refeitorio do hall auditorio", valor: 75000, obs: "Orçando", statusCat: "Em Análise / Andamento", statusTxt: "Em fase final", resp: "DOP/DA/NTC" },
-      { pri: "Alta",  meta: "TROCAR LOCAL DO HIDRANTE", onde: "Hidrante corredor area de vivencia", valor: 0, obs: "", statusCat: "Stand By / Outros", statusTxt: "Fica como esta", resp: "DOP" },
-      { pri: "Alta",  meta: "TROCAR CALHAS AREA DE VIVENCIA", onde: "Área de vivência", valor: 0, obs: "", statusCat: "Concluída", statusTxt: "Concluida", resp: "DOP" },
-      { pri: "Alta",  meta: "TELHADO AUDITORIO", onde: "Auditorio central", valor: 450000, obs: "Orçar (3) + Edital", statusCat: "Aguardando Receita / Recurso", statusTxt: "Aguardando receita para iniciar a conclução", resp: "DOP" },
-      { pri: "Alta",  meta: "PROBLEMA BOMBA AGUA REUSO", onde: "Tanques de agura reuso", valor: 5000, obs: "Orçar", statusCat: "Em Análise / Andamento", statusTxt: "Em analise", resp: "DOP" },
-      { pri: "Alta",  meta: "REGULARIZAÇÃO DAS ÁREAS", onde: "Áreas PTS", valor: 0, obs: "", statusCat: "Em Análise / Andamento", statusTxt: "Estou aguardando retorno da Cetesb**", resp: "DOP" },
-      { pri: "Alta",  meta: "ROTATORIA FRENTE PTS AV ITAVUVU (****)", onde: "Av Itavuvu (MITIGATORIA)", valor: 330000, obs: "Falar com Paschoini", statusCat: "Em Análise / Andamento", statusTxt: "Em analise", resp: "DOP" },
-      { pri: "Média", meta: "REFORMA DA RECEPÇÃO", onde: "Reformar Portaria Recepção", valor: 100000, obs: "Orçar", statusCat: "Aguardando Receita / Recurso", statusTxt: "Aguardando receita para iniciar a conclução", resp: "DOP / NTC" },
-      { pri: "Média", meta: "ROOF TOP PTS", onde: "Construção do Roof top laje", valor: 300000, obs: "Estudar Patrocínio", statusCat: "Em Análise / Andamento", statusTxt: "Em analise", resp: "DOP" },
-      { pri: "Média", meta: "PORTAO ENTRADA ACIONAR AUTOMATICO", onde: "Portaria Central", valor: 10000, obs: "Cotar", statusCat: "Em Análise / Andamento", statusTxt: "Em analise", resp: "DOP / DT" },
-      { pri: "Média", meta: "CONSTRUIR REFEITORIO NOVO", onde: "Ao lado Restaurante (Barbara)", valor: 750000, obs: "PTS Licitar", statusCat: "Concluída", statusTxt: "Concluida", resp: "DA/DOP/NTC" },
-      { pri: "Média", meta: "AMPLIAÇÃO RESTAURANTE", onde: "Restaurante central", valor: 1027000, obs: "Elaboração Edital", statusCat: "Em Análise / Andamento", statusTxt: "Em analise", resp: "DA/DOP/NTC" },
-      { pri: "Baixa", meta: "BOLSÃO PORTARIA", onde: "Portaria Central", valor: 15000, obs: "Apresentar Projeto", statusCat: "Em Análise / Andamento", statusTxt: "Em analise", resp: "DOP" },
-      { pri: "Baixa", meta: "FECHAMENTO DE ALAMBRADO", onde: "Frente do PTS", valor: 450000, obs: "Cotando", statusCat: "Aguardando Receita / Recurso", statusTxt: "Aguardando receita para iniciar a conclução", resp: "DOP" },
-      { pri: "Baixa", meta: "PAVIMENTAÇÃO E DRENAGEM (*)", onde: "Ruas C.Lattes + L. Pasteur + A. Nobel", valor: 7500000, obs: "", statusCat: "Aguardando Receita / Recurso", statusTxt: "Aguardando receita para iniciar a conclução", resp: "DOP / DA / NTC" },
-      { pri: "Baixa", meta: "PROGRAMA DE SIMULAÇÃO INCENDIO", onde: "PTS", valor: 0, obs: "", statusCat: "Concluída", statusTxt: "Concluído em 09/04", resp: "DOP" }
+      // 23 metas originais do DOP
+      { pri: "Alta",  fonte: "emendas", meta: "AREA DE CONVIVENCIA EXTERNA (***)", onde: "Conclusão da area de convivencia", valor: 472000, obs: "Em execução", statusCat: "Concluída", statusTxt: "Concluida", resp: "DOP" },
+      { pri: "Alta",  fonte: "admin",   meta: "CAR PORTER", onde: "Completar o CarPorter existente", valor: 150000, obs: "Execução", statusCat: "Concluída", statusTxt: "Concluida", resp: "DOP" },
+      { pri: "Alta",  fonte: "admin",   meta: "CONTROL. ENERGIA PREDIO/SALAS", onde: "Acerto Software", valor: 0, obs: "Validar Sistema", statusCat: "Concluída", statusTxt: "Concluida", resp: "DOP" },
+      { pri: "Alta",  fonte: "admin",   meta: "PESSOA PARA MANUTENÇÃO GERAL", onde: "Contratar responsavel Manut. Geral", valor: 80000, obs: "Cotar Facilities", statusCat: "Aguardando Receita / Recurso", statusTxt: "Aguardando receita para iniciar a conclução", resp: "DOP" },
+      { pri: "Alta",  fonte: "admin",   meta: "COBRANÇA ALUGUEL SALA (NOVO R$)", onde: "Salas Internas", valor: 0, obs: "Inicio Cobrança", statusCat: "Concluída", statusTxt: "Tudo concluido (28.07.26)", resp: "DOP / DA" },
+      { pri: "Alta",  fonte: "admin",   meta: "CONTROLE MENSAL PORTARIA", onde: "Portaria Entradas e saidas", valor: 0, obs: "Em processo TI", statusCat: "Concluída", statusTxt: "Concluida", resp: "DOP / DT" },
+      { pri: "Alta",  fonte: "admin",   meta: "CONTRATO AR CONDICIONADOS", onde: "Contrato Geral", valor: 50000, obs: "Orçar", statusCat: "Aguardando Receita / Recurso", statusTxt: "Aguardando receita para iniciar a conclução", resp: "DOP / DA" },
+      { pri: "Alta",  fonte: "admin",   meta: "REFORMA DOS REFEITORIOS", onde: "Reformar refeitorio do hall auditorio", valor: 75000, obs: "Orçando", statusCat: "Em Análise / Andamento", statusTxt: "Em fase final", resp: "DOP/DA/NTC" },
+      { pri: "Alta",  fonte: "admin",   meta: "TROCAR LOCAL DO HIDRANTE", onde: "Hidrante corredor area de vivencia", valor: 0, obs: "", statusCat: "Stand By / Outros", statusTxt: "Fica como esta", resp: "DOP" },
+      { pri: "Alta",  fonte: "admin",   meta: "TROCAR CALHAS AREA DE VIVENCIA", onde: "Área de vivência", valor: 0, obs: "", statusCat: "Concluída", statusTxt: "Concluida", resp: "DOP" },
+      { pri: "Alta",  fonte: "admin",   meta: "TELHADO AUDITORIO", onde: "Auditorio central", valor: 450000, obs: "Orçar (3) + Edital", statusCat: "Aguardando Receita / Recurso", statusTxt: "Aguardando receita para iniciar a conclução", resp: "DOP" },
+      { pri: "Alta",  fonte: "admin",   meta: "PROBLEMA BOMBA AGUA REUSO", onde: "Tanques de agura reuso", valor: 5000, obs: "Orçar", statusCat: "Em Análise / Andamento", statusTxt: "Em analise", resp: "DOP" },
+      { pri: "Alta",  fonte: "admin",   meta: "REGULARIZAÇÃO DAS ÁREAS", onde: "Áreas PTS", valor: 0, obs: "", statusCat: "Em Análise / Andamento", statusTxt: "Estou aguardando retorno da Cetesb**", resp: "DOP" },
+      { pri: "Alta",  fonte: "emendas", meta: "ROTATORIA FRENTE PTS AV ITAVUVU (****)", onde: "Av Itavuvu (MITIGATORIA)", valor: 330000, obs: "Falar com Paschoini", statusCat: "Em Análise / Andamento", statusTxt: "Em analise", resp: "DOP" },
+      { pri: "Média", fonte: "admin",   meta: "REFORMA DA RECEPÇÃO", onde: "Reformar Portaria Recepção", valor: 100000, obs: "Orçar", statusCat: "Aguardando Receita / Recurso", statusTxt: "Aguardando receita para iniciar a conclução", resp: "DOP / NTC" },
+      { pri: "Média", fonte: "admin",   meta: "ROOF TOP PTS", onde: "Construção do Roof top laje", valor: 300000, obs: "Estudar Patrocínio", statusCat: "Em Análise / Andamento", statusTxt: "Em analise", resp: "DOP" },
+      { pri: "Média", fonte: "admin",   meta: "PORTAO ENTRADA ACIONAR AUTOMATICO", onde: "Portaria Central", valor: 10000, obs: "Cotar", statusCat: "Em Análise / Andamento", statusTxt: "Em analise", resp: "DOP / DT" },
+      { pri: "Média", fonte: "admin",   meta: "CONSTRUIR REFEITORIO NOVO", onde: "Ao lado Restaurante (Barbara)", valor: 750000, obs: "PTS Licitar", statusCat: "Concluída", statusTxt: "Concluida", resp: "DA/DOP/NTC" },
+      { pri: "Média", fonte: "admin",   meta: "AMPLIAÇÃO RESTAURANTE", onde: "Restaurante central", valor: 1027000, obs: "Elaboração Edital", statusCat: "Em Análise / Andamento", statusTxt: "Em analise", resp: "DA/DOP/NTC" },
+      { pri: "Baixa", fonte: "admin",   meta: "BOLSÃO PORTARIA", onde: "Portaria Central", valor: 15000, obs: "Apresentar Projeto", statusCat: "Em Análise / Andamento", statusTxt: "Em analise", resp: "DOP" },
+      { pri: "Baixa", fonte: "admin",   meta: "FECHAMENTO DE ALAMBRADO", onde: "Frente do PTS", valor: 450000, obs: "Cotando", statusCat: "Aguardando Receita / Recurso", statusTxt: "Aguardando receita para iniciar a conclução", resp: "DOP" },
+      { pri: "Baixa", fonte: "emendas", meta: "PAVIMENTAÇÃO E DRENAGEM (*)", onde: "Ruas C.Lattes + L. Pasteur + A. Nobel", valor: 7500000, obs: "", statusCat: "Aguardando Receita / Recurso", statusTxt: "Aguardando receita para iniciar a conclução", resp: "DOP / DA / NTC" },
+      { pri: "Baixa", fonte: "admin",   meta: "PROGRAMA DE SIMULAÇÃO INCENDIO", onde: "PTS", valor: 0, obs: "", statusCat: "Concluída", statusTxt: "Concluído em 09/04", resp: "DOP" },
+
+      // 13 novas metas adicionadas das imagens
+      { pri: "Alta",  fonte: "admin",   meta: "AR RECEPÇÃO", onde: "—", valor: 1090, obs: "MARCANDO DATA COM EMPRESA GANHADORA", statusCat: "Em Análise / Andamento", statusTxt: "Marcando data com empresa ganhadora", resp: "DOP" },
+      { pri: "Alta",  fonte: "admin",   meta: "SISTEMA DE INCENDIO", onde: "—", valor: 10000, obs: "FAZENDO COTAÇÕES (ESTA SEM CENTRAL)", statusCat: "Em Análise / Andamento", statusTxt: "Fazendo cotações (está sem central)", resp: "DOP" },
+      { pri: "Média", fonte: "admin",   meta: "REFORMA AUDITORIO CENTRAL", onde: "—", valor: 200000, obs: "ESPERANDO APROVAÇÃO PARA COMEÇAR PROJETO E ORÇAMENTOS", statusCat: "Aguardando Receita / Recurso", statusTxt: "Esperando aprovação para projeto/orçamentos", resp: "DOP" },
+      { pri: "Média", fonte: "admin",   meta: "ELETRICA JARDINAGEM COMPLETA", onde: "—", valor: 10000, obs: "EM PROCESSO DE COTAÇÃO", statusCat: "Aguardando Receita / Recurso", statusTxt: "Em processo de cotação", resp: "DOP" },
+      { pri: "Alta",  fonte: "admin",   meta: "MEDIDORES AREA NOVA", onde: "—", valor: 20000, obs: "INICIAR COTAÇÃO", statusCat: "Aguardando Receita / Recurso", statusTxt: "Iniciar cotação", resp: "DOP" },
+      { pri: "Alta",  fonte: "admin",   meta: "AVCB AREA NOVA", onde: "—", valor: 15000, obs: "AGUARDANDO ENTREGA DO PREDIO", statusCat: "Aguardando Receita / Recurso", statusTxt: "Aguardando entrega do prédio", resp: "DOP" },
+      { pri: "Alta",  fonte: "admin",   meta: "REPARO CARPORTER", onde: "—", valor: 150000, obs: "INICIO DO REPARO ( ENTREGA DE MATERIAIS )", statusCat: "Em Análise / Andamento", statusTxt: "Início do reparo (entrega de materiais)", resp: "DOP" },
+      { pri: "Alta",  fonte: "admin",   meta: "COMEÇAR EXECUTAR OS PROJETOS AREA NOVA", onde: "—", valor: 1000000, obs: "AGUARDANDO ENTREGA DO PREDIO", statusCat: "Aguardando Receita / Recurso", statusTxt: "Aguardando entrega do prédio", resp: "DOP" },
+      { pri: "Alta",  fonte: "admin",   meta: "SOMBRITE ESTACIONAMENTO DIRETORIA", onde: "—", valor: 12000, obs: "AGUARDANDO ASSINATURA NELSON", statusCat: "Em Análise / Andamento", statusTxt: "Aguardando assinatura Nelson", resp: "DOP" },
+      { pri: "Alta",  fonte: "admin",   meta: "GRADIL EXTERNO ( MUDANÇA DE LOCAL)", onde: "—", valor: 21000, obs: "AGUARDANDO APROVAÇÃO", statusCat: "Aguardando Receita / Recurso", statusTxt: "Aguardando aprovação", resp: "DOP" },
+      { pri: "Média", fonte: "admin",   meta: "PAINEL DE METAS ( SALA DOP, DAF, DTIC )", onde: "—", valor: 1000, obs: "AGUARDANDO ZELADOR TER TEMPO", statusCat: "Aguardando Receita / Recurso", statusTxt: "Aguardando zelador ter tempo", resp: "DOP" },
+      { pri: "Alta",  fonte: "admin",   meta: "CONTRATO FACILITES ( SEGURANÇA )", onde: "—", valor: 1000000, obs: "AGUARDANDO LICITAÇÃO", statusCat: "Em Análise / Andamento", statusTxt: "Aguardando licitação", resp: "DOP" },
+      { pri: "Alta",  fonte: "admin",   meta: "METAS 2027", onde: "—", valor: 0, obs: "AGUARDANDO REUNIAO DIRETORIA", statusCat: "Aguardando Receita / Recurso", statusTxt: "Aguardando reunião diretoria", resp: "DOP" }
     ];
 
     function normalizarPrioridade(pri) {
@@ -504,7 +526,11 @@
       try {
         const salvo = localStorage.getItem(STORAGE_KEY);
         const base = salvo ? JSON.parse(salvo) : structuredClone(DADOS_PADRAO);
-        return base.map(m => ({ ...m, pri: normalizarPrioridade(m.pri) }));
+        return base.map(m => ({
+          ...m,
+          pri: normalizarPrioridade(m.pri),
+          fonte: m.fonte === 'emendas' ? 'emendas' : 'admin'
+        }));
       } catch {
         return structuredClone(DADOS_PADRAO);
       }
@@ -534,32 +560,40 @@
       const prioFiltro = document.getElementById('prioSelect').value;
       const statusFiltro = document.getElementById('statusSelect').value;
 
-      const totalMetas = metasDOP.reduce((acc, m) => acc + (Number(m.valor) || 0), 0);
-      const totalOficial = FONTES_OFICIAIS.emendas + FONTES_OFICIAIS.admin;
-      const pctEmendas = ((FONTES_OFICIAIS.emendas / totalOficial) * 100).toFixed(1);
-      const pctAdmin = ((FONTES_OFICIAIS.admin / totalOficial) * 100).toFixed(1);
-      const ratio = (FONTES_OFICIAIS.emendas / FONTES_OFICIAIS.admin).toFixed(1);
+      const somaEmendas = metasDOP
+        .filter(m => m.fonte === 'emendas')
+        .reduce((acc, m) => acc + (Number(m.valor) || 0), 0);
+      const somaAdmin = metasDOP
+        .filter(m => m.fonte === 'admin')
+        .reduce((acc, m) => acc + (Number(m.valor) || 0), 0);
+      const totalMetas = somaEmendas + somaAdmin;
+
+      const pctEmendas = totalMetas > 0 ? ((somaEmendas / totalMetas) * 100).toFixed(1) : '0.0';
+      const pctAdmin = totalMetas > 0 ? ((somaAdmin / totalMetas) * 100).toFixed(1) : '0.0';
+      const ratio = somaAdmin > 0 ? (somaEmendas / somaAdmin).toFixed(1) : '—';
 
       const concl = metasDOP.filter(m => m.statusCat === 'Concluída').length;
       const andam = metasDOP.filter(m => m.statusCat === 'Em Análise / Andamento').length;
       const aguar = metasDOP.filter(m => m.statusCat === 'Aguardando Receita / Recurso').length;
       const outro = metasDOP.filter(m => m.statusCat === 'Stand By / Outros').length;
 
-      document.getElementById('kpiTotal').textContent = brl(totalOficial);
-      document.getElementById('kpiTotalSub').textContent = `${metasDOP.length} metas · Soma linhas: ${brl(totalMetas)}`;
-      document.getElementById('kpiEmendas').textContent = brl(FONTES_OFICIAIS.emendas);
-      document.getElementById('kpiEmendasPct').textContent = `${pctEmendas}% do total oficial`;
-      document.getElementById('kpiAdmin').textContent = brl(FONTES_OFICIAIS.admin);
-      document.getElementById('kpiAdminPct').textContent = `${pctAdmin}% do total oficial`;
+      document.getElementById('kpiTotal').textContent = brl(totalMetas);
+      document.getElementById('kpiTotalSub').textContent = `${metasDOP.length} metas cadastradas`;
+      document.getElementById('kpiEmendas').textContent = brl(somaEmendas);
+      document.getElementById('kpiEmendasPct').textContent = `${pctEmendas}% do total`;
+      document.getElementById('kpiAdmin').textContent = brl(somaAdmin);
+      document.getElementById('kpiAdminPct').textContent = `${pctAdmin}% do total`;
       document.getElementById('kpiResumoStatus').textContent = `${concl} Concluídas`;
       document.getElementById('kpiDetalheStatus').textContent = `${andam} em análise · ${aguar} ag. receita · ${outro} outros`;
 
-      document.getElementById('totalFontesLabel').textContent = `Total: ${brl(totalOficial)}`;
-      document.getElementById('ratioFontesLabel').textContent = `Emendas = ${ratio}x Administração`;
+      document.getElementById('totalFontesLabel').textContent = `Total: ${brl(totalMetas)}`;
+      document.getElementById('ratioFontesLabel').textContent = somaAdmin > 0 ? `Emendas = ${ratio}x Administração` : 'Sem base em Administração';
       document.getElementById('barEmendas').style.width = `${pctEmendas}%`;
-      document.getElementById('barEmendas').textContent = `${pctEmendas}%`;
+      document.getElementById('barEmendas').textContent = Number(pctEmendas) >= 12 ? `${pctEmendas}%` : '';
       document.getElementById('barAdmin').style.width = `${pctAdmin}%`;
-      document.getElementById('barAdmin').textContent = `${pctAdmin}%`;
+      document.getElementById('barAdmin').textContent = Number(pctAdmin) >= 12 ? `${pctAdmin}%` : '';
+      document.getElementById('insightFontes').innerHTML =
+        `<strong>Leitura executiva:</strong> ${brl(somaEmendas)} em Emendas + Contrapartida e ${brl(somaAdmin)} em Administração (atualizado ao vivo).`;
 
       const filtrados = metasDOP
         .map((m, idx) => ({ m, idx }))
@@ -578,7 +612,10 @@
       document.getElementById('tabelaBody').innerHTML = filtrados.map(({ m, idx }) => `
         <tr>
           <td><span class="prio-badge ${getPrioClass(m.pri)}">${m.pri}</span></td>
-          <td><strong>${m.meta}</strong>${m.obs ? `<div style="font-size:0.74rem;color:#52606d;margin-top:2px;">Obs: ${m.obs}</div>` : ''}</td>
+          <td>
+            <strong>${m.meta}</strong>
+            ${m.obs ? `<div style="font-size:0.74rem;color:#52606d;margin-top:2px;">Obs: ${m.obs}</div>` : ''}
+          </td>
           <td>${m.onde || '—'}</td>
           <td class="text-right">${m.valor > 0 ? brl(m.valor) : '—'}</td>
           <td>
@@ -595,17 +632,19 @@
         </tr>
       `).join('');
 
-      atualizarGraficos(concl, andam, aguar, outro, pctEmendas, pctAdmin);
+      atualizarGraficos(somaEmendas, somaAdmin, pctEmendas, pctAdmin, concl, andam, aguar, outro);
     }
 
-    function atualizarGraficos(concl, andam, aguar, outro, pctEmendas, pctAdmin) {
+    function atualizarGraficos(somaEmendas, somaAdmin, pctEmendas, pctAdmin, concl, andam, aguar, outro) {
+      const maxVal = Math.max(somaEmendas, somaAdmin, 100000);
+
       if (chartFontes) chartFontes.destroy();
       chartFontes = new Chart(document.getElementById('chartFontes'), {
         type: 'bar',
         data: {
           labels: ['Emendas + Contrapartida', 'Administração'],
           datasets: [{
-            data: [FONTES_OFICIAIS.emendas, FONTES_OFICIAIS.admin],
+            data: [somaEmendas, somaAdmin],
             backgroundColor: ['#1e3a5f', '#2e7d32'],
             borderRadius: 6
           }]
@@ -617,7 +656,7 @@
           scales: {
             y: {
               beginAtZero: true,
-              max: 10500000,
+              suggestedMax: maxVal * 1.2,
               ticks: { callback: (v) => 'R$ ' + (v / 1000000).toFixed(1) + 'M' }
             }
           },
@@ -670,10 +709,12 @@
         document.getElementById('fResp').value = 'DOP';
         document.getElementById('fValor').value = 0;
         document.getElementById('fPri').value = 'Alta';
+        document.getElementById('fFonte').value = 'admin';
       } else {
         const m = metasDOP[index];
         document.getElementById('modalTitulo').textContent = `Editar Meta — ${m.meta}`;
         document.getElementById('fPri').value = normalizarPrioridade(m.pri);
+        document.getElementById('fFonte').value = m.fonte || 'admin';
         document.getElementById('fMeta').value = m.meta;
         document.getElementById('fOnde').value = m.onde;
         document.getElementById('fValor').value = m.valor;
@@ -694,6 +735,7 @@
       const idx = Number(document.getElementById('editIndex').value);
       const nova = {
         pri: normalizarPrioridade(document.getElementById('fPri').value),
+        fonte: document.getElementById('fFonte').value === 'emendas' ? 'emendas' : 'admin',
         meta: document.getElementById('fMeta').value.trim(),
         onde: document.getElementById('fOnde').value.trim(),
         valor: Number(document.getElementById('fValor').value) || 0,
@@ -719,7 +761,7 @@
     }
 
     function resetarPadrao() {
-      if (confirm('Restaurar todas as 23 metas originais da planilha?')) {
+      if (confirm('Restaurar todas as 36 metas padrão (23 originais + 13 adicionadas)?')) {
         metasDOP = structuredClone(DADOS_PADRAO);
         salvarStorage();
         renderizar();
